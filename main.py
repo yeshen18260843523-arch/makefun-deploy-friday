@@ -1,52 +1,59 @@
-"""Real Pain: Deploying on a Friday (140 characters or fewer).
+"""Friday, 4:58 p.m.  Somebody pressed the button anyway.
 
-A deploy calendar is really a weekend calendar.  Ship on Friday and
-the incident channel becomes your Saturday plans — that is the whole
-joke, sized to fit the contest's 140-character cap with room to spare.
+Deploying before the weekend turns production into an event nobody
+agreed to attend: things jump out, people shout, and the person who
+organised it is suddenly very hard to reach.  The status update
+below keeps that energy, and the checks keep it honest.
 """
 
-import os
+from collections.abc import Iterable
+from pathlib import Path
 
-LIMIT = 140
-DAY = "Friday"
-VENUE = "the incident channel"
-
-
-def compose():
-    """Assemble the one-liner from its day, verb, and destination."""
-    return f"Deploying on {DAY} is just scheduling your weekend in {VENUE}."
-
-
-def lint(line):
-    """Enforce the cap and keep the calendar metaphor intact."""
-    if len(line) > LIMIT:
-        raise ValueError(f"{len(line)} chars exceeds the {LIMIT} cap")
-    if "\n" in line:
-        raise ValueError("one line only")
-    for required in (DAY, "weekend", VENUE):
-        if required not in line:
-            raise ValueError(f"missing '{required}'")
-    # No hashtags or emoji padding: the pain should read like a
-    # calendar invite, not a social post.
-    if "#" in line or not line.isascii():
-        raise ValueError("keep it plain text, like an incident title")
-    if not line.endswith("."):
-        raise ValueError("end with a period, like a closed ticket")
-    return line
+STATUS_UPDATE = (
+    "Friday deploy done: production is now a surprise party "
+    "nobody RSVP'd to."
+)
+CEILING = 140
+ENTRY_PATH = Path("/output") / "entry.txt"
 
 
-def ship_it(line):
-    """Write the entry where the runner reads it (cwd as fallback)."""
-    try:
-        os.makedirs("/output", exist_ok=True)
-        with open("/output/entry.txt", "w", encoding="utf-8") as fh:
-            fh.write(line)
-    except OSError:
-        with open("entry.txt", "w", encoding="utf-8") as fh:
-            fh.write(line)
+def _require(condition: bool, complaint: str) -> None:
+    if not condition:
+        raise AssertionError(complaint)
+
+
+def vet_the_update(update: str) -> None:
+    """Refuse to ship a status update that has lost its nerve."""
+    _require(bool(update.strip()), "an empty update fools nobody")
+    _require("\n" not in update and "\r" not in update, "one line, like the deploy window")
+    _require(
+        len(update) <= CEILING,
+        f"{len(update)} characters; the ceiling is {CEILING}",
+    )
+    _require(update.startswith("Friday deploy done:"), "lead with the confession")
+    _require("production is now a surprise party" in update, "name the venue")
+    _require(update.endswith("nobody RSVP'd to."), "end on the empty guest list")
+    _require(update.count(":") == 1, "one colon, one moment of regret")
+    _require("!" not in update, "nobody at this party is celebrating")
+
+
+def _words(update: str) -> Iterable[str]:
+    return update.replace(":", " ").replace(".", " ").split()
+
+
+def ship_it(update: str) -> None:
+    """Write the vetted update where the contest expects to find it."""
+    ENTRY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    ENTRY_PATH.write_bytes(update.encode("utf-8"))
+
+
+def run() -> None:
+    vet_the_update(STATUS_UPDATE)
+    # A deploy this short should also read in one breath.
+    _require(len(list(_words(STATUS_UPDATE))) <= 16, "too many words for a Friday")
+    ship_it(STATUS_UPDATE)
+    print(STATUS_UPDATE)
 
 
 if __name__ == "__main__":
-    entry = lint(compose())
-    ship_it(entry)
-    print(f"{entry} [{len(entry)}/{LIMIT}]")
+    run()
